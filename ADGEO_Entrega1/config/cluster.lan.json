@@ -1,0 +1,21 @@
+{
+  "peers": [
+    {
+      "id": 1,
+      "address": "192.168.1.10:50051"
+    },
+    {
+      "id": 2,
+      "address": "192.168.1.11:50052"
+    },
+    {
+      "id": 3,
+      "address": "192.168.1.12:50053"
+    }
+  ],
+  "heartbeat_interval": 0.3,
+  "heartbeat_timeout": 0.8,
+  "failure_timeout": 3,
+  "election_timeout": 5,
+  "tile_timeout": 30
+}

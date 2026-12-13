@@ -1,0 +1,42 @@
+{
+  "scenario": "leader",
+  "passed": true,
+  "nodes": 3,
+  "input_shape": [
+    13,
+    577,
+    641
+  ],
+  "tiles": 42,
+  "mask_equals_local": true,
+  "synthetic": true,
+  "final_coordinator": 2,
+  "total_seconds": 4.14100000000326,
+  "reelection_seconds": 2.2339999999967404,
+  "metrics": {
+    "valid_pixels": 369780,
+    "predicted_pixels": 188831,
+    "tp": 188831,
+    "fp": 0,
+    "fn": 0,
+    "tn": 180949,
+    "true_pixels": 188831,
+    "iou": 1.0,
+    "dice": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "accuracy": 1.0,
+    "predicted_area_km2": 18.8831,
+    "true_area_km2": 18.8831,
+    "area_bias_km2": 0.0,
+    "tiles": 42,
+    "workers": {
+      "1": 21,
+      "2": 21
+    },
+    "model_id": "demo-v1",
+    "coordinator": 2,
+    "elapsed_seconds": 1.7349999999860302,
+    "demo_backend": true
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "backend": "unet",
+  "artificial_weights": true,
+  "synthetic_images": true,
+  "channels": [
+    64,
+    128,
+    256,
+    512,
+    1024
+  ],
+  "shape": [
+    13,
+    255,
+    321
+  ],
+  "tile_size": 128,
+  "overlap": 32,
+  "tiles": 12,
+  "peers": 3,
+  "threads_per_process": 1,
+  "repetitions": 3,
+  "startup_excluded": true,
+  "caches_reused_between_repetitions": false,
+  "local_median_seconds": 2.9072807000484318,
+  "distributed_median_seconds": 1.4282425999990664,
+  "speedup": 2.03556503639531,
+  "samples": [
+    {
+      "repetition": 1,
+      "local_seconds": 2.9072807000484318,
+      "distributed_seconds": 1.4121529999538325,
+      "speedup": 2.0587575851508153,
+      "masks_equal": true,
+      "workers": {
+        "1": 4,
+        "3": 4,
+        "2": 4
+      }
+    },
+    {
+      "repetition": 2,
+      "local_seconds": 2.8495133999967948,
+      "distributed_seconds": 1.4282425999990664,
+      "speedup": 1.9951186164021837,
+      "masks_equal": true,
+      "workers": {
+        "1": 4,
+        "2": 4,
+        "3": 4
+      }
+    },
+    {
+      "repetition": 3,
+      "local_seconds": 2.9295539999729954,
+      "distributed_seconds": 1.4834892000071704,
+      "speedup": 1.9747727182367323,
+      "masks_equal": true,
+      "workers": {
+        "1": 4,
+        "2": 4,
+        "3": 4
+      }
+    }
+  ],
+  "model_id": "unet-6a2ac371f808c7545b60dffa3b51cdea1f23c05f021a794b377274d76b75dd87",
+  "interpretation": "CPU local e imagens sint\u00e9ticas. N\u00e3o mede qualidade de segmenta\u00e7\u00e3o nem desempenho entre m\u00e1quinas f\u00edsicas."
+}
