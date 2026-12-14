@@ -1,0 +1,127 @@
+{
+  "backend": "unet",
+  "artificial_weights": true,
+  "mode": "lan",
+  "configured_peers": [
+    {
+      "id": 1,
+      "address": "192.168.1.106:50051"
+    },
+    {
+      "id": 2,
+      "address": "192.168.1.105:50052"
+    },
+    {
+      "id": 3,
+      "address": "192.168.1.106:50053"
+    }
+  ],
+  "initial_leader": 3,
+  "synthetic_images": true,
+  "channels": [
+    64,
+    128,
+    256,
+    512,
+    1024
+  ],
+  "warmup_job_id": "benchmark-0a640205a0b24e77ab495c36f31298c4-warmup",
+  "shape": [
+    13,
+    255,
+    321
+  ],
+  "tile_size": 128,
+  "overlap": 32,
+  "tiles": 12,
+  "peers": 3,
+  "threads_per_process": null,
+  "repetitions": 5,
+  "startup_excluded": true,
+  "caches_reused_between_repetitions": false,
+  "local_median_seconds": 3.7253733659999853,
+  "distributed_median_seconds": 2.8644166859994584,
+  "speedup": 1.3005696357686591,
+  "samples": [
+    {
+      "repetition": 1,
+      "job_id": "benchmark-0a640205a0b24e77ab495c36f31298c4-run-0",
+      "local_seconds": 3.7154329540007893,
+      "distributed_seconds": 2.8644166859994584,
+      "speedup": 1.2970993264216348,
+      "masks_equal": true,
+      "workers": {
+        "1": 4,
+        "3": 4,
+        "2": 4
+      },
+      "all_peers_used": true,
+      "coordinator": 3,
+      "tiles": 12
+    },
+    {
+      "repetition": 2,
+      "job_id": "benchmark-0a640205a0b24e77ab495c36f31298c4-run-1",
+      "local_seconds": 3.721857948001343,
+      "distributed_seconds": 2.6034250909997354,
+      "speedup": 1.4296005523139983,
+      "masks_equal": true,
+      "workers": {
+        "1": 4,
+        "3": 4,
+        "2": 4
+      },
+      "all_peers_used": true,
+      "coordinator": 3,
+      "tiles": 12
+    },
+    {
+      "repetition": 3,
+      "job_id": "benchmark-0a640205a0b24e77ab495c36f31298c4-run-2",
+      "local_seconds": 3.7253733659999853,
+      "distributed_seconds": 2.468918970998857,
+      "speedup": 1.5089087206830452,
+      "masks_equal": true,
+      "workers": {
+        "3": 4,
+        "1": 4,
+        "2": 4
+      },
+      "all_peers_used": true,
+      "coordinator": 3,
+      "tiles": 12
+    },
+    {
+      "repetition": 4,
+      "job_id": "benchmark-0a640205a0b24e77ab495c36f31298c4-run-3",
+      "local_seconds": 3.7666434590009885,
+      "distributed_seconds": 6.898433831998773,
+      "speedup": 0.546014291175658,
+      "masks_equal": true,
+      "workers": {
+        "2": 6,
+        "1": 6
+      },
+      "all_peers_used": false,
+      "coordinator": 2,
+      "tiles": 12
+    },
+    {
+      "repetition": 5,
+      "job_id": "benchmark-0a640205a0b24e77ab495c36f31298c4-run-4",
+      "local_seconds": 3.742096362000666,
+      "distributed_seconds": 3.6274843720002536,
+      "speedup": 1.0315954469397792,
+      "masks_equal": true,
+      "workers": {
+        "1": 6,
+        "2": 6
+      },
+      "all_peers_used": false,
+      "coordinator": 2,
+      "tiles": 12
+    }
+  ],
+  "model_id": "unet-abb1a216a8a67c469f57cbbfe75f69cb85d16ad47212eed0cbbe96c4e3a3df62",
+  "interpretation": "Imagem sint\u00e9tica. Confira os tiles por worker em cada amostra. Os endere\u00e7os n\u00e3o comprovam quantas m\u00e1quinas f\u00edsicas participaram."
+}

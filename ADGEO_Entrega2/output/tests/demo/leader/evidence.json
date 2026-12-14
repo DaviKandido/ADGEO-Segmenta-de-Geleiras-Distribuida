@@ -2,6 +2,24 @@
   "scenario": "leader",
   "passed": true,
   "nodes": 3,
+  "job_id": "teste-leader",
+  "mode": "local",
+  "configured_peers": [
+    {
+      "id": 1,
+      "address": "127.0.0.1:53187"
+    },
+    {
+      "id": 2,
+      "address": "127.0.0.1:55451"
+    },
+    {
+      "id": 3,
+      "address": "127.0.0.1:38365"
+    }
+  ],
+  "initial_leader": 3,
+  "stopped_node": 3,
   "input_shape": [
     13,
     577,
@@ -11,8 +29,8 @@
   "mask_equals_local": true,
   "synthetic": true,
   "final_coordinator": 2,
-  "total_seconds": 4.14100000000326,
-  "reelection_seconds": 2.2339999999967404,
+  "total_seconds": 3.0028082900007576,
+  "reelection_seconds": 0.8145513830004347,
   "metrics": {
     "valid_pixels": 369780,
     "predicted_pixels": 188831,
@@ -36,7 +54,7 @@
     },
     "model_id": "demo-v1",
     "coordinator": 2,
-    "elapsed_seconds": 1.7349999999860302,
+    "elapsed_seconds": 1.3956534930002817,
     "demo_backend": true
   }
 }
