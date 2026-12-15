@@ -6,33 +6,32 @@
 \usepackage{graphicx,booktabs,array,amsmath}
 \usepackage[hidelinks]{hyperref}
 \usepackage{tikz}
+\usepackage{textcomp}
 \usetikzlibrary{arrows.meta,positioning}
 \sloppy
-\title{\includegraphics[height=0.65cm]{images/pucminas.png}\\[3pt]
-ADGEO: segmentação distribuída de geleiras\\com recuperação de falhas e análise de desempenho}
-\author{Welbert Junio Afonso de Almeida, Bruno Menezes Rodrigues Oliveira Vaz\\
-Davi Cândido de Almeida, Gabriel Valedo Batista Silva\\
-João Pedro Torres, Vitor Leite Setragni}
+\title{\includegraphics[height=1.50cm]{images/pucminas.png}\\[1pt]
+Segmentação distribuída de geleiras\\com gRPC e eleição de líder em anel}
+\author{Bruno Menezes Rodrigues Oliveira Vaz, 
+Davi Cândido de Almeida\\ Gabriel Valedo Batista Silva, João Pedro Torres\\ Vitor Leite Setragni, Welbert Junio Afonso de Almeida}
 \address{Instituto de Ciências Exatas e Informática -- PUC Minas\\
 Campus Coração Eucarístico -- Belo Horizonte, MG -- Brasil\\
-Computação Distribuída -- Prof. Luigi D. C. Soares -- 2026.2 -- Entrega 2}
+Computação Distribuída -- Prof. Luigi D. C. Soares -- 2026.2 -- Entrega 1}
 \begin{document}
 \maketitle
 \begin{abstract}
-This work presents an ADGEO prototype for distributed glacier segmentation inference. A coordinator sends overlapping image tiles to peers through gRPC, stitches probabilities and computes global pixel metrics. A manually implemented Chang-Roberts ring election replaces a failed coordinator; replicated job inputs allow processing to resume. Local tests with independent processes validate communication, reconstruction and crash recovery. A CPU experiment compares local and distributed execution of the complete U-Net architecture. Scientific accuracy with trained weights and real glacier data remains to be evaluated.
+This work presents a prototype for distributed glacier segmentation inference. A coordinator sends overlapping image tiles to peers through gRPC, stitches probabilities and computes global pixel metrics. In case of a failure, the Chang-Roberts ring election replaces the failed coordinator. Job replication and recovery are reserved for the second delivery. Scientific accuracy with trained weights and real glacier data remains to be evaluated.
 \end{abstract}
 \begin{resumo}
-Este trabalho apresenta um protótipo do ADGEO para inferência distribuída de segmentação de geleiras. Um coordenador envia tiles sobrepostos por gRPC, reúne probabilidades e calcula métricas globais. A eleição de Chang-Roberts em anel substitui o coordenador após uma falha; a entrada replicada permite retomar o trabalho. Testes locais com processos independentes verificam comunicação, reconstrução e recuperação. Um experimento em CPU compara a U-Net completa local e distribuída. A qualidade com pesos treinados e imagens reais permanece pendente de avaliação.
+Este trabalho apresenta um protótipo para inferência distribuída de segmentação de geleiras. Um coordenador envia tiles sobrepostos por gRPC, reúne probabilidades e calcula métricas globais. Em caso de falha, a eleição de Chang-Roberts em anel substitui o coordenador. A qualidade com pesos treinados e imagens reais permanece pendente de avaliação.
 \end{resumo}
 
 \section{Problema e escopo}
-O ADGEO identifica a área ocupada por geleiras em imagens de satélite. A proposta desta etapa é dividir o processamento de uma cena em unidades menores e executá-las em diferentes nós. Esta segunda entrega mantém gRPC e eleição de líder da primeira etapa e acrescenta tratamento de falhas, replicação do estado dos jobs e análise comparativa de desempenho.
+O projeto tem como objetivo analisar o degelo glacial por meio da identificação da área ocupada por geleiras em imagens de satélite. Para viabilizar esse processamento de forma distribuída, a proposta desta etapa consiste em dividir uma cena em unidades menores, denominadas tiles, e distribuí-las entre diferentes nós da aplicação. A comunicação entre os nós é realizada por meio de chamadas remotas de procedimento (RPC), utilizando gRPC, enquanto a coordenação da execução é gerenciada por um mecanismo de eleição de líder implementado na própria aplicação.
 
-A base de aprendizado já existente é o \texttt{UNet.ipynb}, com entrada de 13 bandas, classes fundo/geleira e pixels inválidos ignorados. A U-Net combina codificador, decodificador e conexões de passagem de características \cite{unet}. O notebook realiza treinamento centralizado. Neste protótipo, os peers usam os mesmos pesos para \textbf{inferência}; não se sincronizam gradientes nem se treinam modelos independentes para depois juntar suas máscaras.
+A segmentação das imagens utiliza uma rede neural convolucional U-Net, cuja implementação e treinamento estão documentados no notebook \texttt{UNet.ipynb}. O modelo recebe imagens com 13 bandas espectrais e realiza a classificação dos pixels em duas classes: fundo e geleira, desconsiderando pixels inválidos. Sua arquitetura combina um caminho de contração, responsável pela extração de características, e um caminho de expansão, que realiza a reconstrução da segmentação, conectados por conexões de passagem de características (skip connections) \cite{unet}. O notebook realiza treinamento centralizado. Nesta etapa, a distribuição ocorre exclusivamente durante a inferência:  os nós utilizam os mesmos pesos do modelo, sem sincronização de gradientes ou treinamento independente para posterior combinação das máscaras.
 
-\newpage
 \section{Arquitetura e mensagens}
-Cada peer executa o mesmo serviço Python e pode assumir os papéis de worker e coordenador. O cliente descobre o líder por consultas de estado e submete uma cena com identificador único, gabarito opcional e parâmetros de divisão. O líder replica a entrada, distribui tiles em paralelo, recebe probabilidades e constrói a máscara final. Há uma inferência por vez em cada worker; o líder também pode trabalhar como worker.
+Cada peer executa o mesmo serviço Python e pode assumir os papéis de coordenador ou worker. O cliente identifica o líder atual por meio de consultas de estado e submete uma solicitação de processamento contendo um identificador único, a cena a ser analisada, um gabarito opcional e os parâmetros de divisão. O coordenador é responsável por organizar e distribuir os tiles entre os workers, receber os resultados da inferência e reconstruir a máscara final da cena. Os nós podem processar tiles simultaneamente, respeitando o limite de uma inferência por vez em cada worker. O próprio coordenador também pode participar do processamento como worker.
 
 \begin{figure}[h]
 \centering
@@ -47,124 +46,115 @@ box/.style={draw,rounded corners,minimum width=2.6cm,minimum height=.75cm}]
 \draw[<->] (l) -- node[above,sloped,pos=.6,font=\scriptsize]{tiles / retorno} (b);
 \draw[->,dashed] (a.south) to[bend right=17] node[below]{anel lógico: 1 $\rightarrow$ 2 $\rightarrow$ 3 $\rightarrow$ 1} (b.south);
 \end{tikzpicture}
-\caption{Fluxo de dados. Election e Coordinator percorrem o anel; Heartbeat consulta o estado dos peers. A entrada e o resultado também são replicados nos peers.}
+\caption{Fluxo de dados. Election e Coordinator percorrem o anel; Heartbeat consulta o estado dos peers. Os peers também participam da eleição em anel.}
 \end{figure}
 
-\begin{table}[h]
-\centering\small
-\caption{Principais RPCs definidos em \texttt{cluster.proto}.}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.8cm}p{3.6cm}p{7.6cm}@{}}
-\toprule
-RPC & Comunicação & Conteúdo principal\\\midrule
-\mbox{SubmitJob} / \mbox{GetJob} & cliente $\rightarrow$ líder & ID, cena, gabarito e parâmetros / estado e máscara\\
-InferTile & líder $\rightarrow$ worker & IDs, posição, tensor, validade, hash e rodada; resposta com probabilidades\\
-Heartbeat & cliente/peer $\rightarrow$ peer & ID local, líder conhecido, rodada e hash do modelo\\
-\mbox{Election} / \mbox{Coordinator} & peer $\rightarrow$ sucessor & rodada e candidato / rodada e líder eleito\\
-ReplicateJob & líder $\rightarrow$ peers & entrada completa ou resultado concluído\\\bottomrule
+\begin{table}[htbp]
+\centering
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{4cm}>{\raggedright\arraybackslash}p{7.6cm}}
+\hline
+RPC         & Comunicação                 & Conteúdo principal                                                                                         \\ \hline
+SubmitJob   & Cliente $\rightarrow$ líder & Submissão do identificador, cena, gabarito opcional e parâmetros de processamento.                         \\
+GetJob      & Cliente $\rightarrow$ líder & Consulta do estado do processamento e obtenção da máscara final.                                           \\
+InferTile   & Líder $\rightarrow$ worker  & Envio dos identificadores, posição, tensor, validade, hash do modelo e rodada; retorno das probabilidades. \\
+Heartbeat   & Peer $\rightarrow$ peer     & Verificação de disponibilidade e consulta de informações sobre líder conhecido, rodada e hash do modelo.   \\
+Election    & Peer $\rightarrow$ sucessor & Propagação da rodada de eleição e do candidato.                                                            \\
+Coordinator & Peer $\rightarrow$ sucessor & Anúncio da rodada e do líder eleito.                                                                       \\ 
+ReplicateJob    & Líder $\rightarrow$ worker & Replicação da entrada e do estado do job antes da confirmação ou após a conclusão.
+                                                       \\ \hline
 \end{tabular}
+\caption{Resumo das chamadas RPC utilizadas no sistema.}
+\label{tab:rpc_summary}
 \end{table}
 
-Os membros e seus endereços são configurados previamente. IDs positivos e únicos definem a ordem do anel. Quando um sucessor não responde, tenta-se o próximo membro configurado. O cliente comunica-se diretamente com o novo líder após a eleição. Cada nó mantém arquivos próprios; não se exige armazenamento compartilhado.
+Os membros do cluster e seus respectivos endereços são configurados previamente, e identificadores positivos e únicos determinam a ordem de participação no anel lógico. Caso o sucessor esperado não responda, o nó tenta estabelecer comunicação com o próximo membro configurado. Após uma eleição, o cliente passa a se comunicar com o novo líder. Cada peer mantém seus próprios arquivos localmente, não sendo necessário utilizar um sistema de  armazenamento compartilhado entre nós.
 
 \subsection{Divisão, costura e métricas}
-Cada tile recebe ID derivado da posição, coordenadas $(x,y)$ e dimensões válidas. O tamanho padrão é $128\times128$, com sobreposição de 32 pixels e passo 96. A última posição é ajustada para cobrir a borda; cenas menores recebem padding. Na reconstrução, somam-se probabilidades e contagens por posição e aplica-se o limiar 0,5 à média. IDs já incorporados são ignorados. A média suaviza divergências na sobreposição, mas seu efeito na qualidade precisa ser medido.
+ 
+Cada tile recebe um identificador único, derivado de sua posição na cena, de suas coordenadas $(x,y)$ e de suas dimensões válidas. A configuração padrão utiliza tiles de $128\times128$ pixels, com sobreposição de 32 pixels entre unidades adjacentes, resultando em um passo (stride) de 96 pixels. Para garantir a cobertura de toda a cena, a posição do último tile em cada dimensão é ajustada à borda. Quando a cena possui dimensões menores que as do tile, aplica-se preenchimento (padding).  
 
-\newpage
+Na reconstrução da cena, o coordenador acumula as probabilidades de classificação e o número de contribuições recebidas para cada posição. Em seguida, calcula a média das probabilidades nos pixels cobertos e aplica o limiar de 0,5 para gerar a máscara binária final. Resultados associados a identificadores já processados são ignorados, evitando a contabilização duplicada de tiles em caso de reenvio. A média nas regiões de sobreposição permite combinar as predições de diferentes tiles, reduzindo possíveis divergências entre suas bordas. Entretanto, o impacto dessa estratégia na qualidade da segmentação ainda precisa ser avaliado.
+
 \section{Implementação dos requisitos}
 \subsection{RPC e integração com a U-Net}
 O contrato Protobuf gera os stubs Python; o serviço e o cliente usam \texttt{grpc.aio}. A aplicação define prazos para as chamadas e repete tiles em outro worker quando há erro de comunicação. A definição de serviços e geração de stubs seguem a documentação do gRPC \cite{grpc}; prazos explícitos limitam a espera por respostas \cite{deadlines}.
 
 As matrizes são transmitidas como bytes NPY, sem pickle. A aplicação valida dimensões, tipos, rótulos e tamanho antes de processá-las. Cada mensagem tem limite de 64 MiB e cada array de 48 MiB; o protótipo usa RPCs unários. O paralelismo é limitado por uma fila por worker e uma janela de tarefas, reduzindo o acúmulo de tiles na memória.
 
-As classes da U-Net foram extraídas do notebook, mantendo nomes e formatos das camadas. O adaptador carrega a chave \texttt{modelo} do checkpoint, usa \texttt{eval()} e \texttt{inference\_mode()} e obtém a probabilidade da classe geleira por softmax. A média e o desvio são os calculados no treino, nas mesmas 13 bandas. O hash dos pesos, da normalização e da ordem de bandas impede misturar versões de modelo no mesmo job. O dispositivo pode ser CPU ou CUDA; a verificação executada nesta sessão foi em CPU.
+As classes da U-Net foram extraídas do notebook, mantendo nomes e formatos das camadas. O adaptador carrega a chave \texttt{modelo} do checkpoint, usa \texttt{eval()} e \texttt{inference\_mode()} e obtém a probabilidade da classe geleira por softmax. A média e o desvio são os calculados no treino, nas mesmas 13 bandas. O hash dos pesos, da normalização e da ordem de bandas impede misturar versões de modelo no mesmo job. O dispositivo pode ser CPU ou GPU; a verificação executada nesta sessão foi em CPU.
 
 As métricas são calculadas na máscara final, contando cada pixel válido uma única vez. Para verdadeiros positivos TP, falsos positivos FP e falsos negativos FN:
 \[
 \operatorname{IoU}=\frac{TP}{TP+FP+FN},\qquad
 \operatorname{Dice}=\frac{2TP}{2TP+FP+FN}.
 \]
-Não se faz média dos índices dos tiles sobrepostos. Denominadores nulos produzem valor ausente. Áreas em km$^2$ somente são informadas quando a área constante do pixel em m$^2$ é fornecida; sem esse dado, retornam-se contagens.
+Não se faz média dos índices dos tiles sobrepostos. Denominadores nulos produzem valor ausente. Áreas em km$^2$ são informadas apenas quando a área constante do pixel em m$^2$ é fornecida; sem esse dado, retornam-se contagens.
 
-\subsection{Eleição em anel e retomada}
-A eleição implementa as regras de Chang-Roberts \cite{chang}: um nó inicia enviando seu ID ao sucessor. Ao receber um candidato maior, encaminha-o; um menor é substituído pelo ID local se o nó ainda não participa, ou descartado se já participa. Ao receber o próprio ID, o nó se elege e circula \texttt{Coordinator}. Em um anel estável, o pior caso usa $O(n^2)$ mensagens de eleição, mais $O(n)$ para anunciar o vencedor.
+\subsection{Eleição de líder em anel}
+A eleição implementa as regras de Chang-Roberts \cite{chang}: um nó inicia enviando seu ID ao sucessor. Ao receber um candidato de maior valor, o mesmo é propagado, enquanto caso um candidato menor é recebido, se faz uma substituição pelo ID do nó atual, se ainda não participa, ou descartado se já participa. Ao receber o próprio ID, o nó se elege e propaga \texttt{Coordinator}. Em um anel estável, o pior caso usa $O(n^2)$ mensagens de eleição, mais $O(n)$ para anunciar o vencedor.
 
-A aplicação acrescenta rodadas ordenadas por (contador persistido, ID iniciador), rejeitando mensagens antigas. Antes de iniciar uma rodada, consulta os contadores dos peers para permitir o retorno de um nó atrasado. Heartbeats utilizam tempo monotônico local. A ausência de resposta por um intervalo configurado gera suspeita e dispara nova eleição. O timeout não constitui prova de falha.
+A aplicação acrescenta rodadas ordenadas por contador persistido e ID iniciador, rejeitando mensagens antigas. Antes de iniciar uma rodada, consulta os contadores dos pares para permitir o retorno de um nó atrasado. Heartbeats utilizam tempo monotônico local. A ausência de resposta fora de um intervalo determinado gera suspeita e dispara uma nova eleição. O timeout não constitui prova de falha.
 
-A primeira etapa conserva os jobs somente na memória do coordenador. Esta versão acrescenta cópias persistentes da entrada e do resultado. A Seção~4 detalha a retomada após falhas; a Seção~5 compara o desempenho com a execução local.
+Nesta etapa, os jobs são armazenados em disco e replicados para outros workers antes da confirmação de submissão. Caso o coordenador falhe, o novo líder eleito retoma automaticamente os trabalhos pendentes a partir do estado salvo localmente, sem exigir reenvio pelo cliente. Já as falhas de comunicação com os workers são tratadas pelo próprio líder, que reenvia o tile a outro nó ativo.
 
+\section{Tratamento de falhas}
+O tratamento de falhas implementado inicia com o monitoramento constante do líder, para caso o mesmo caia, já se inicie as medidas para substituir e mitigar os danos. Cada seguidor envia chamadas de heartbeat periodicas ao coordenador e se o mesmo não responder dentro do tempo pré configurado, o emissor suspeita do líder e invoca uma eleição, como foi colocado na seção 3.2.
 
-\newpage
-\section{Tratamento de falhas e testes}
-Antes de confirmar uma nova submissão, o líder replica sua entrada e exige confirmação em disco de ao menos outro peer, quando há outros membros configurados. Cada réplica contém a cena, o gabarito opcional, o ID e os parâmetros. Se nenhuma cópia responder, a submissão não é confirmada e o cliente tenta novamente com o mesmo ID.
+Neste ponto, para garantir que trabalhos já iniciados não sejam perdidos devido a morte ou falha do nó líder, o commit de um job só é feito após replicar a entrada para pelo menos um outro seguidor ativo no circuito e salvar esse registro no disco. Desta forma, caso ocorra uma falha e um novo coordenador é eleito, ele acessa diretamente os registros locais e verifica aqueles pendentes, retomando-os sem a necessidade de uma nova cena. Da mesma forma, as submissões concluídas são protegidas de serem sobrescritas por alguma requisição atrasada.
 
-O novo líder consulta seus jobs persistidos e agenda os que estão pendentes. Resultados concluídos também são replicados. Uma cópia atrasada no estado pendente não substitui um resultado já concluído. A recuperação depende de uma cópia disponível no eleito; não há sincronização automática de histórico para um nó que estava offline durante a submissão.
+Caso um trabalhador venha a falhar, foi implementado durante o processamento de tiles, uma deadline para cada chamada atribuída pelo coordenador. Desta forma, se o mesmo estoura o prazo do intervalo, trata-se como uma falha e o remove da lista de nós ativos para aquele job e o tile é reenviado para outro worker ativo. Assim, como as trocas de líder e reenvio de tiles podem acabar gerando execuções duplicatas sobre o mesmo tile, a costura da máscara no final é idempotente, ou seja uma operação produz o mesmo resultado quando executada múltiplas vezes em sequência, pois descarta-se os tiles replicados pelo identificador antes de calcular a média das probabilidades. Do lado do cliente, a espera pelo resultado absorve os erros intermediários da rede e redescobre o novo líder automaticamente até o fim da tarefa ou da deadline.  
 
-Se um worker falha, o coordenador tenta o tile em outro worker. A repetição não implica execução exatamente uma vez: o cache usa conteúdo e modelo, e o costurador só aceita a primeira contribuição de cada ID. Se o coordenador cai, os sobreviventes suspeitam da falha por heartbeat, iniciam eleição e retomam a entrada disponível. A rodada também permite rejeitar mensagens antigas; o algoritmo não fornece consenso em uma partição de rede.
+\section{Testes}
+Na primeira parte do projeto, foram realizados testes locais com processos Python independentes, comunicando-se por gRPC, abrangendo a divisão das imagens em tiles e sua reconstrução, o tratamento de sobreposições e pixels inválidos, o cálculo de métricas, a validação do formato NPY e a leitura de arquivos NetCDF. Também foram verificadas a execução com dois e três nós, a idempotência das submissões ao líder atual e a eleição de líder. Para validar a inferência foram utilizados os patches de teste referente ao split 1 da base DL4GAM \cite{diaconu2024}, como os patches são divisões de $256\times256$ pixels da imagem original da geleira parametrizamos para subdividir em tiles de $128\times128$. A inferência ocorreu conforme o esperado com a fragmentação e reconstrução correta do patch original, o mesmo quando simulado a queda de um nó. Os códigos referentes ao presente trabalho se encontram em: \href{https://github.com/DaviKandido/ADGEO-Segmenta-de-Geleiras-Distribuida.git}{https://github.com/DaviKandido/ADGEO-Segmenta-de-Geleiras-Distribuida.git}
 
-Foram aprovados 26 testes nesta versão, incluindo recuperação, reinício de peer, prazo global do cliente e idempotência durante a conclusão de um job. Em uma demonstração adicional, três processos segmentaram 42 tiles sintéticos. O programa aguardou evidência de computação antes de encerrar o worker ou o líder, garantindo falha durante o trabalho.
+Na segunda fase, implementou-se a mesma metodologia do teste anterior porém utiliznado-se de uma LAN, para validar o uso das salvaguardas aplicadas em um ambiente verdadeiramente distribuído. Foram feitos dois testes diferentes, um simulando apenas uma máquina executando a aplicação e outro em 2 máquinas separadas, com uma executando os nós de identificador 1 e 2, enquanto a outra é responsável pelo líder nó 3. Assim foi executado um cenário com falha do líder e outro sem falhas, além de uma execução com apenas 2 nós um em cada computador a fins de comparação. 
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.5\linewidth]{download.png}
+    \caption{Patch da geleira, gabarito e segmentação do modelo}
+    \label{fig:placeholder}
+\end{figure}
 
-\begin{table}[h]
-\centering\small
-\caption{Falhas por parada durante o processamento: evidências desta versão.}
-\begin{tabular}{@{}lccc@{}}\toprule
-Cenário & Líder final & Tempo total & Máscara igual\\\midrule
-Sem falha & 3 & 1,91 s & Sim\\
-Queda do worker 1 & 3 & 2,89 s & Sim\\
-Queda do líder 3 & 2 & 4,14 s & Sim\\
-\bottomrule\end{tabular}
+\section{Resultados}
+Os resultados obtidos foram promissores e evidenciam o impacto da distribuição de carga e da tolerância a falhas no desempenho do sistema. Na configuração com apenas dois nós em dois PCs distintos, o ganho de paralelismo foi anulado pelo overhead de comunicação gRPC e replicação de estado, resultando em empate técnico com a execução local com speedup de 0,99. Ao adicionar um terceiro nó mesmo compartilhando uma das máquinas físicas em threads separadas, a divisão uniforme dos 12 tiles (4 + 4 + 4) superou o custo de rede e reduziu a mediana de 3,937 segundos para 2,893 segundos, um speedup de 1,36 e eficiência de 45,4\%. Por fim, no cenário com queda do líder 3 durante a quarta repetição, o sistema detectou a falha, elegeu o nó 2 e redistribuiu os tiles entre os dois nós restantes (6 + 6) ao custo pontual de 6,898 segundos, estabilizando-se em 3,627 segundos na repetição seguinte e fechando ainda com ganho global de 1,30 e 100\% de igualdade nas máscaras geradas.
+
+\begin{table}[htbp]
+\centering
+\caption{Resultados dos experimentos em LAN (5 repetições por cenário com dados simulados).}
+\label{tab:resultados_lan_completo}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\hline
+Cenário & Líder(es) & Tiles/nó & 1 PC (s) & Distribuído (s) & Speedup & Eficiência & Máscaras \\ \hline
+\multicolumn{8}{l}{\textit{\textbf{1. Execução em 2 PCs com 2 nós (1 nó por PC)}}} \\
+Mediana (5 reps.) & 2 & 6 + 6 & 3,833 & 3,864 & 0,99x & 49,6\% & 5/5 iguais \\ \hline
+\multicolumn{8}{l}{\textit{\textbf{2. Execução em 2 PCs com 3 nós, sem falhas (2 nós no PC 1 + 1 nó no PC 2)}}} \\
+Mediana (5 reps.) & 3 & 4 + 4 + 4 & 3,937 & 2,893 & 1,36x & 45,4\% & 5/5 iguais \\ \hline
+\multicolumn{8}{l}{\textit{\textbf{3. Execução em 2 PCs com 3 nós e queda do líder na 4ª repetição}}} \\
+Reps. 1--3 (normal) & 3 & 4 + 4 + 4 & 3,715--3,725 & 2,469--2,864 & -- & -- & 3/3 iguais \\
+Rep. 4 (queda do nó 3) & 2 & 6 + 6 & 3,767 & 6,898 & -- & -- & 1/1 igual \\
+Rep. 5 (estável, 2 nós) & 2 & 6 + 6 & 3,742 & 3,627 & -- & -- & 1/1 igual \\
+\textbf{Mediana global} & \textbf{3 $\rightarrow$ 2} & \textbf{--} & \textbf{3,725} & \textbf{2,864} & \textbf{1,30x} & \textbf{43,4\%} & \textbf{5/5 iguais} \\ \hline
+\end{tabular}%
+}
 \end{table}
 
-Após interromper o líder 3, a convergência dos sobreviventes para o líder 2 levou 2,23 s nesta execução. A máscara do mesmo job foi concluída corretamente. Esses dados constam em \texttt{output/tests/demo/summary.json}; os logs registram suspeita, eleição, sucessor indisponível e término do job.
 
-Os testes são de engenharia e foram executados em uma única máquina. O backend da demonstração é sintético; IoU/Dice iguais a 1 decorrem da regra de referência construída para verificar transporte e costura, sem constituir resultado científico de segmentação.
+\section{Desafios e responsabilidades}
+Foram tratados a dupla contagem nas sobreposições, a divergência de versões do modelo e as mensagens antigas de eleição. As soluções foram costurar antes de calcular métricas, identificar o modelo por hash e ordenar as rodadas. Caminhos longos de arquivos no Windows também receberam tratamento explícito. Timeout gera suspeita de falha; o protocolo não impede líderes diferentes em partições da rede.
 
+Em cada dupla, teoria e implementação são compartilhadas. Bruno Menezes Rodrigues Oliveira Vaz e João Pedro Torres respondem por tiles, costura e métricas globais; Gabriel Valedo Batista Silva e Davi Cândido de Almeida, pelo contrato Protobuf, comunicação gRPC e integração U-Net; e Vitor Leite Setragni e Welbert Junio Afonso de Almeida, pela eleição em anel, heartbeat e testes de troca de coordenador.
+\section{Conclusão}
+O trabalho proposto permitiu abordar um espectro interessante do processamento de imagens, ao utilizar um modelo treinado de segmentação como o U-net, e aplicar computação distribuída para a previsão do gelo em imagens de satélite de geleiras. Os objetivos principais seriam a análise de desempenho e implementar um sistema tolerante a falhas, que foram alcançados de maneira satisfatória.
 
-\newpage
-\section{Análise de desempenho}
-O requisito adicional escolhido para a segunda entrega é comparar a solução distribuída com a execução local. O script \texttt{scripts/benchmark.py} executa o mesmo pipeline de inferência por tiles e costura nos dois casos. O experimento utilizou a arquitetura U-Net completa do notebook, com canais 64, 128, 256, 512 e 1024, em CPU. Os pesos foram inicializados com semente 42 e são artificiais; as imagens também são sintéticas.
-
-O hardware foi um Intel Core Ultra 9 275HX, com 24 processadores lógicos e aproximadamente 31,46 GiB de RAM, em Windows. Cada processo PyTorch utilizou uma thread de CPU. O cenário distribuído utilizou três peers na mesma máquina e o cenário local utilizou um processo. A entrada tinha 13 bandas e $255\times321$ pixels: 12 tiles de $128\times128$, com overlap 32.
-
-A inicialização e um aquecimento de cada pipeline ficaram fora da medição. Foram realizadas três repetições, na ordem local/distribuído. IDs de jobs diferentes impediram reaproveitamento do cache entre repetições. O tempo local inclui inferência e costura; o distribuído inclui submissão, comunicação, replicação, agendamento, inferência, costura e espera do cliente. Cada repetição conferiu a igualdade das máscaras.
-
-\begin{table}[h]
-\centering\small
-\caption{U-Net completa em CPU: tempos em segundos, pesos artificiais.}
-\begin{tabular}{@{}lccc@{}}\toprule
-Repetição & Local & Distribuído & Razão local/distribuído\\\midrule
-1 & 2,907 & 1,412 & 2,06\\
-2 & 2,850 & 1,428 & 2,00\\
-3 & 2,930 & 1,483 & 1,97\\
-\midrule
-Mediana & 2,907 & 1,428 & 2,04\\\bottomrule
-\end{tabular}
-\end{table}
-
-A razão entre as medianas foi 2,04 vezes. Os três peers contribuíram com quatro tiles cada em todas as repetições. O ganho observado é compatível com explorar núcleos de CPU adicionais; comunicação, cópias do estado e coordenação acrescentam custo e limitam a aproximação ao ganho ideal de três vezes. A eficiência em relação aos três peers foi aproximadamente 67,9\% neste cenário.
-
-Três repetições e ordem fixa não permitem estabelecer significância estatística. A execução local entre processos não reproduz latência de rede nem heterogeneidade de máquinas físicas. Pesos artificiais permitem medir o custo da arquitetura, mas não sua qualidade de delineamento. Portanto, o resultado é uma comparação reproduzível deste ambiente, sem comprovar a mesma aceleração com a base real ou em uma LAN.
-
-As amostras, parâmetros, hash do modelo e igualdade das máscaras estão em \texttt{benchmark.json}; o hardware está em \texttt{hardware.json}, na pasta de evidências do benchmark. O comando documentado gera os pesos artificiais localmente; o arquivo de pesos não é incluído no pacote.
-
-
-\newpage
-\section{Desafios e responsabilidades atualizadas}
-A segunda etapa acrescentou o problema de recuperar o trabalho sem o coordenador original. Apenas eleger outro nó não preservaria a cena nem o estado de execução. A solução adotada foi replicar a entrada antes do aceite e persistir resultados, permitindo reprocessamento com agregação idempotente. A cópia de cenas inteiras simplifica o protótipo, mas aumenta tráfego, memória e uso de disco.
-
-Foram tratados também o recebimento de mensagens de rodadas anteriores, a dupla contagem nas regiões sobrepostas, a divergência de modelos e os caminhos longos de arquivos no Windows. Rodadas, costura por ID, hash dos pesos/normalização e suporte explícito a caminhos longos atendem a esses casos. A limpeza do estado temporário considera bloqueios transitórios de arquivos no Windows e mantém as evidências da execução.
-
-A segunda entrega mantém as três frentes, com teoria e implementação compartilhadas em cada dupla. Bruno Menezes Rodrigues Oliveira Vaz e João Pedro Torres respondem por tiles, costura e métricas; Gabriel Valedo Batista Silva e Davi Cândido de Almeida, pelo contrato Protobuf, comunicação gRPC e integração U-Net; e Vitor Leite Setragni e Welbert Junio Afonso de Almeida, pela eleição em anel, heartbeat e testes de troca de coordenador. Na evolução da solução, essas frentes se articulam na reexecução de tiles, na transmissão do estado dos jobs e na eleição após falhas. A análise de desempenho relaciona o custo da inferência ao da comunicação e da coordenação.
-
-\section{Conclusão e melhorias futuras}
-O protótipo reúne as funcionalidades da primeira entrega e acrescenta tratamento de falhas por parada e uma análise de desempenho executada. A entrada replicada permite que o eleito conclua o mesmo job após a queda do líder. A comparação em CPU com a U-Net completa apresentou redução de tempo neste ambiente, preservando as máscaras da referência local.
-
-Permanecem pendentes de validação os pesos treinados e a base real, não fornecidos, além da execução em máquinas físicas diferentes. Evoluções possíveis incluem streaming para cenas maiores, replicação incremental, sincronização de histórico de novos nós, calibração dos timeouts na LAN, experimentos com mais repetições e controle por consenso para evitar coordenações concorrentes em partições de rede. A versão atual não oferece essas garantias.
-
+O sistema aceita falhas no líder e nos workers de maneira a não comprometer a execução e nem o resultado da máscara. De maneira similar, os testes indicaram um desempenho positivo, ao indicar ganhos reais no speedup da execução distribuída. Entretanto, há alguns pontos que devem ser abordados, como o fato da implementação não tratar partições de redes. O particionamento é um risco presente num ambiente distribuído, incluindo o proposto, mesmo na situação de uma arquitetura mais simples por ser uma LAN em ambiente controlável, o que mitiga esse risco nos testes mas não é um tratamento de fato.
 \begin{thebibliography}{9}
 \small
 \bibitem[Chang e Roberts 1979]{chang} Chang, E.; Roberts, R. (1979). An improved algorithm for decentralized extrema-finding in circular configurations of processes. \textit{CACM}, 22(5), 281--283. \href{https://doi.org/10.1145/359104.359108}{doi:10.1145/359104.359108}.
-\bibitem[gRPC 2026a]{grpc} gRPC (2026). \href{https://grpc.io/docs/languages/python/basics/}{Basics tutorial: Python}. Documentação oficial. Acesso em 31 out. 2026.
-\bibitem[gRPC 2026b]{deadlines} gRPC (2026). \href{https://grpc.io/docs/guides/deadlines/}{Deadlines}. Documentação oficial. Acesso em 31 out. 2026.
+\bibitem[gRPC 2026a]{grpc} gRPC (2026). \href{https://grpc.io/docs/languages/python/basics/}{Basics tutorial: Python}. Documentação oficial. Acesso em 25 out. 2026.
+\bibitem[gRPC 2026b]{deadlines} gRPC (2026). \href{https://grpc.io/docs/guides/deadlines/}{Deadlines}. Documentação oficial. Acesso em 25 out. 2026.
 \bibitem[Ronneberger et al. 2015]{unet} Ronneberger, O.; Fischer, P.; Brox, T. (2015). U-Net: Convolutional Networks for Biomedical Image Segmentation. \textit{MICCAI}, 234--241. \href{https://arxiv.org/abs/1505.04597}{arXiv:1505.04597}.
+\bibitem[Diaconu et al. 2024]{diaconu2024} Diaconu, C. A.; Zekollari, H.; Bamber, J. L. (2024). DL4GAM: a multi-modal deep learning-based framework for glacier area monitoring, trained and validated on the European Alps. \textit{ESS Open Archive}, 2024(1230). \href{https://doi.org/10.22541/essoar.173557607.70204641/v1}{doi:10.22541/essoar.173557607.70204641/v1}.
 \end{thebibliography}
 \end{document}
